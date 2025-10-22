@@ -1,0 +1,57 @@
+autchatbot/
+│
+├── 📁 app/                          # FastAPI Backend
+│   ├── __init__.py
+│   ├── main.py                      # API endpoints & server
+│   └── 📁 ui/                       # Frontend HTML
+│       ├── index.html               # Chat interface
+│       └── manage.html              # Admin panel
+│
+├── 📁 rag/                          # RAG Core Modules
+│   ├── __init__.py
+│   ├── embed_ollama.py              # Embeddings (nomic-embed-text)
+│   ├── llm_ollama.py                # LLM (llama3.1:8b)
+│   ├── chunk.py                     # Text chunking
+│   ├── store.py                     # ChromaDB interface
+│   ├── crawl_aut.py                 # Web crawler
+│   ├── ingest.py                    # Document ingestion
+│   └── retriever.py                 # Hybrid retrieval + QA
+│
+├── 📁 data/                         # Persistent Data
+│   ├── urls.txt                     # URLs to crawl (seeded)
+│   ├── 📁 inbox/                    # File upload directory
+│   │   └── .gitkeep
+│   ├── 📁 vectorstore/              # ChromaDB (created at runtime)
+│   └── index.json                   # Document registry (created at runtime)
+│
+├── 🐳 Docker Files
+│   ├── Dockerfile                   # Container image
+│   ├── docker-compose.yml           # Service orchestration
+│   └── .dockerignore                # Build exclusions
+│
+├── ⚙️ Configuration
+│   ├── .env                         # Environment variables
+│   ├── .env.example                 # Template
+│   ├── requirements.txt             # Python dependencies
+│   └── .gitignore                   # Git exclusions
+│
+├── 🛠️ Scripts & Utilities
+│   ├── setup.sh                     # Automated setup
+│   ├── verify.py                    # System verification
+│   ├── test_crawler.py              # Crawler testing
+│   └── Makefile                     # Convenience commands
+│
+└── 📚 Documentation
+    ├── README.md                    # Main documentation
+    ├── QUICKSTART.md                # 5-minute setup
+    ├── ARCHITECTURE.md              # System design
+    ├── TESTING.md                   # Testing guide
+    ├── PROJECT_SUMMARY.md           # This overview
+    └── DIRECTORY_STRUCTURE.txt      # This file
+
+LEGEND:
+  📁 = Directory
+  🐳 = Docker/container related
+  ⚙️ = Configuration
+  🛠️ = Scripts/utilities
+  📚 = Documentation

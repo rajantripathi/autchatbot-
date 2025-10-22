@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AUT Chatbot - Ask Questions</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .nav {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .nav a {
+            color: white;
+            text-decoration: none;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 20px;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+
+        .nav a:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 20px;
+        }
+
+        .status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .question-section {
+            margin-bottom: 20px;
+        }
+
+        .question-section label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .question-section textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            font-family: inherit;
+            resize: vertical;
+            min-height: 100px;
+            transition: border-color 0.3s;
+        }
+
+        .question-section textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1em;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            width: 100%;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .answer-section {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .answer-section.visible {
+            display: block;
+        }
+
+        .answer-box {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            line-height: 1.6;
+            color: #333;
+        }
+
+        .citations {
+            margin-top: 20px;
+        }
+
+        .citations h3 {
+            font-size: 1.1em;
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .citation-item {
+            background: white;
+            padding: 12px;
+            border-left: 4px solid #667eea;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        .citation-num {
+            font-weight: 700;
+            color: #667eea;
+            margin-right: 5px;
+        }
+
+        .citation-source {
+            color: #666;
+            word-break: break-all;
+        }
+
+        .citation-link {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .citation-link:hover {
+            text-decoration: underline;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .error {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .examples {
+            margin-top: 15px;
+        }
+
+        .examples h4 {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .example-btn {
+            display: inline-block;
+            background: #f0f0f0;
+            padding: 8px 12px;
+            margin: 4px;
+            border-radius: 5px;
+            font-size: 0.85em;
+            cursor: pointer;
+            transition: background 0.2s;
+            border: 1px solid #ddd;
+        }
+
+        .example-btn:hover {
+            background: #e0e0e0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎓 AUT Chatbot</h1>
+            <p>Ask questions about timetables, clubs, fees, and courses</p>
+        </div>
+
+        <div class="nav">
+            <a href="/manage">📁 Manage Documents</a>
+        </div>
+
+        <div class="card">
+            <div class="status">
+                <span id="docCount">📚 Loading...</span>
+                <span id="lastIngest">🕒 Last update: Never</span>
+            </div>
+
+            <div class="question-section">
+                <label for="question">Your Question</label>
+                <textarea 
+                    id="question" 
+                    placeholder="Example: What are the tuition fees for international students?"
+                ></textarea>
+                
+                <div class="examples">
+                    <h4>Example questions:</h4>
+                    <span class="example-btn" onclick="setQuestion('Show Fall timetable for Year-1 CS')">🗓️ Timetable</span>
+                    <span class="example-btn" onclick="setQuestion('List student clubs and meeting times')">👥 Clubs</span>
+                    <span class="example-btn" onclick="setQuestion('What are international fees and payment deadlines?')">💰 Fees</span>
+                    <span class="example-btn" onclick="setQuestion('Tell me about Computer Science courses')">📖 Courses</span>
+                </div>
+            </div>
+
+            <button class="btn" id="askBtn" onclick="askQuestion()">Ask Question</button>
+
+            <div id="loading" class="loading" style="display: none;">
+                ⏳ Thinking...
+            </div>
+
+            <div id="error" class="error" style="display: none;"></div>
+
+            <div id="answerSection" class="answer-section">
+                <h2>Answer</h2>
+                <div id="answer" class="answer-box"></div>
+
+                <div id="citations" class="citations"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load initial status
+        loadStatus();
+
+        function setQuestion(text) {
+            document.getElementById('question').value = text;
+        }
+
+        async function loadStatus() {
+            try {
+                const response = await fetch('/list_docs');
+                const data = await response.json();
+                
+                document.getElementById('docCount').textContent = 
+                    `📚 ${data.total_chunks} chunks from ${data.total_docs} documents`;
+                
+                if (data.last_ingest) {
+                    const date = new Date(data.last_ingest);
+                    document.getElementById('lastIngest').textContent = 
+                        `🕒 Last update: ${date.toLocaleString()}`;
+                }
+            } catch (error) {
+                console.error('Error loading status:', error);
+            }
+        }
+
+        async function askQuestion() {
+            const question = document.getElementById('question').value.trim();
+            
+            if (!question) {
+                alert('Please enter a question');
+                return;
+            }
+
+            // UI updates
+            const askBtn = document.getElementById('askBtn');
+            const loading = document.getElementById('loading');
+            const errorDiv = document.getElementById('error');
+            const answerSection = document.getElementById('answerSection');
+            
+            askBtn.disabled = true;
+            loading.style.display = 'block';
+            errorDiv.style.display = 'none';
+            answerSection.classList.remove('visible');
+
+            try {
+                const response = await fetch('/ask', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ question })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to get answer');
+                }
+
+                const data = await response.json();
+                
+                // Display answer
+                document.getElementById('answer').textContent = data.answer;
+                
+                // Display citations
+                const citationsDiv = document.getElementById('citations');
+                if (data.citations && data.citations.length > 0) {
+                    let citationsHTML = '<h3>📎 Sources (' + data.chunks_used + ' chunks used)</h3>';
+                    
+                    data.citations.forEach(citation => {
+                        const isUrl = citation.source.startsWith('http');
+                        const sourceDisplay = isUrl 
+                            ? `<a href="${citation.source}" target="_blank" class="citation-link">${citation.source}</a>`
+                            : `<span class="citation-source">${citation.source}</span>`;
+                        
+                        citationsHTML += `
+                            <div class="citation-item">
+                                <span class="citation-num">[${citation.number}]</span>
+                                ${sourceDisplay}
+                                ${citation.title ? `<br><small>${citation.title}</small>` : ''}
+                            </div>
+                        `;
+                    });
+                    
+                    citationsDiv.innerHTML = citationsHTML;
+                } else {
+                    citationsDiv.innerHTML = '';
+                }
+                
+                answerSection.classList.add('visible');
+            } catch (error) {
+                errorDiv.textContent = '❌ Error: ' + error.message;
+                errorDiv.style.display = 'block';
+            } finally {
+                askBtn.disabled = false;
+                loading.style.display = 'none';
+            }
+        }
+
+        // Allow Enter to submit (Ctrl+Enter for new line)
+        document.getElementById('question').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) {
+                e.preventDefault();
+                askQuestion();
+            }
+        });
+    </script>
+</body>
+</html>
+

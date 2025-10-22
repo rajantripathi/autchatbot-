@@ -1,0 +1,26 @@
+# Environment
+.env
+*.pyc
+__pycache__/
+*.so
+*.egg-info/
+dist/
+build/
+
+# Data
+data/vectorstore/
+data/inbox/*
+!data/inbox/.gitkeep
+data/index.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+

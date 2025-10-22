@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AUT Chatbot - Manage Documents</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .nav {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .nav a {
+            color: white;
+            text-decoration: none;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 20px;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+
+        .nav a:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 20px;
+        }
+
+        .card h2 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .upload-zone {
+            border: 3px dashed #ccc;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            transition: all 0.3s;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+
+        .upload-zone input[type="file"] {
+            display: none;
+        }
+
+        .url-input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .url-input-group input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+        }
+
+        .url-input-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1em;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+        }
+
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 0.85em;
+        }
+
+        .ingest-section {
+            text-align: center;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .ingest-section p {
+            margin-bottom: 15px;
+            color: #666;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: #333;
+        }
+
+        tr:hover {
+            background: #f8f9fa;
+        }
+
+        .doc-type {
+            display: inline-block;
+            padding: 4px 8px;
+            background: #e7f3ff;
+            color: #0066cc;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+            display: block;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+            display: block;
+        }
+
+        .message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            display: block;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-card .number {
+            font-size: 2em;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .stat-card .label {
+            color: #666;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📁 Document Management</h1>
+            <p>Upload files, add URLs, and manage your knowledge base</p>
+        </div>
+
+        <div class="nav">
+            <a href="/">← Back to Chatbot</a>
+        </div>
+
+        <div id="message" class="message"></div>
+
+        <div class="card">
+            <h2>📤 Upload Files</h2>
+            <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+                <input type="file" id="fileInput" multiple onchange="handleFiles(this.files)">
+                <p>📎 Click or drag files here</p>
+                <small>Supported: PDF, DOCX, TXT, MD, CSV, XLSX, HTML</small>
+            </div>
+
+            <h2>🔗 Add URLs</h2>
+            <div class="url-input-group">
+                <input 
+                    type="url" 
+                    id="urlInput" 
+                    placeholder="https://aut-edu.uz/page"
+                    onkeypress="if(event.key==='Enter') addUrl()"
+                >
+                <button class="btn" onclick="addUrl()">Add URL</button>
+            </div>
+            <small style="color: #666;">Note: URLs will be crawled when you click "Ingest now"</small>
+        </div>
+
+        <div class="card">
+            <div class="ingest-section">
+                <p>Ready to process uploaded files and crawl URLs?</p>
+                <button class="btn" id="ingestBtn" onclick="ingestAll()">
+                    🚀 Ingest Now
+                </button>
+            </div>
+
+            <div id="ingestLoading" class="loading" style="display: none;">
+                ⏳ Processing... This may take a few minutes for web crawling.
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>📊 Statistics</h2>
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="number" id="totalDocs">0</div>
+                    <div class="label">Documents</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number" id="totalChunks">0</div>
+                    <div class="label">Chunks</div>
+                </div>
+            </div>
+
+            <h2>📚 Document Inventory</h2>
+            <div class="table-container">
+                <table id="docsTable">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Type</th>
+                            <th>Source</th>
+                            <th>Chunks</th>
+                            <th>Added</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="docsTableBody">
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 40px; color: #999;">
+                                Loading...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load documents on page load
+        loadDocuments();
+
+        // Drag and drop
+        const uploadZone = document.getElementById('uploadZone');
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        async function handleFiles(files) {
+            for (const file of files) {
+                await uploadFile(file);
+            }
+            showMessage('Files uploaded! Click "Ingest now" to process them.', 'success');
+        }
+
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error('Upload failed');
+                }
+
+                console.log('Uploaded:', file.name);
+            } catch (error) {
+                showMessage('Error uploading ' + file.name + ': ' + error.message, 'error');
+            }
+        }
+
+        async function addUrl() {
+            const urlInput = document.getElementById('urlInput');
+            const url = urlInput.value.trim();
+
+            if (!url) {
+                alert('Please enter a URL');
+                return;
+            }
+
+            try {
+                const response = await fetch('/add_url?url=' + encodeURIComponent(url), {
+                    method: 'POST'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to add URL');
+                }
+
+                const data = await response.json();
+                showMessage(data.message, data.status === 'success' ? 'success' : 'info');
+                urlInput.value = '';
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            }
+        }
+
+        async function ingestAll() {
+            const btn = document.getElementById('ingestBtn');
+            const loading = document.getElementById('ingestLoading');
+
+            btn.disabled = true;
+            loading.style.display = 'block';
+            showMessage('Processing... This may take several minutes for web crawling.', 'info');
+
+            try {
+                const response = await fetch('/ingest', {
+                    method: 'POST'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Ingestion failed');
+                }
+
+                const data = await response.json();
+                
+                let message = `✅ Ingestion complete!\n`;
+                message += `Files: ${data.files_success} success, ${data.files_skipped} skipped, ${data.files_error} errors\n`;
+                message += `URLs: ${data.urls_success} success, ${data.urls_skipped} skipped, ${data.urls_error} errors\n`;
+                message += `Total chunks: ${data.total_chunks}`;
+                
+                showMessage(message, 'success');
+                loadDocuments();
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.style.display = 'none';
+            }
+        }
+
+        async function loadDocuments() {
+            try {
+                const response = await fetch('/list_docs');
+                const data = await response.json();
+
+                // Update stats
+                document.getElementById('totalDocs').textContent = data.total_docs;
+                document.getElementById('totalChunks').textContent = data.total_chunks;
+
+                // Update table
+                const tbody = document.getElementById('docsTableBody');
+                
+                if (data.documents.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 40px; color: #999;">
+                                No documents yet. Upload files or add URLs above.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                tbody.innerHTML = data.documents.map(doc => {
+                    const date = new Date(doc.created_at).toLocaleString();
+                    const isUrl = doc.source.startsWith('http');
+                    const sourceDisplay = isUrl 
+                        ? `<a href="${doc.source}" target="_blank" style="color: #667eea;">${doc.source.substring(0, 50)}...</a>`
+                        : doc.source;
+
+                    return `
+                        <tr>
+                            <td>${doc.name}</td>
+                            <td><span class="doc-type">${doc.type}</span></td>
+                            <td>${sourceDisplay}</td>
+                            <td>${doc.n_chunks}</td>
+                            <td>${date}</td>
+                            <td>
+                                <button class="btn btn-danger btn-small" onclick="deleteDoc('${doc.id}')">
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                showMessage('Error loading documents: ' + error.message, 'error');
+            }
+        }
+
+        async function deleteDoc(id) {
+            if (!confirm('Are you sure you want to delete this document?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch('/delete_doc?id=' + encodeURIComponent(id), {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Delete failed');
+                }
+
+                showMessage('Document deleted successfully', 'success');
+                loadDocuments();
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            }
+        }
+
+        function showMessage(text, type) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.textContent = text;
+            messageDiv.className = 'message ' + type;
+            
+            setTimeout(() => {
+                messageDiv.className = 'message';
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
+
