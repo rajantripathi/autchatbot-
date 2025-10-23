@@ -1,13 +1,32 @@
-"""
-Hybrid Retriever with BM25 Re-ranking
-Dense retrieval (Chroma) → BM25 re-ranking
-"""
+"""Hybrid Retriever utilities and diagnostics."""
 import os
-from typing import List, Dict, Any
+from typing import Any, Dict, List, Optional
+
 from rank_bm25 import BM25Okapi
 
 from .store import get_store
 from .llm_ollama import get_llm
+
+
+def _minmax(values: List[float]) -> List[float]:
+    """Normalize a list of values into the [0, 1] range."""
+
+    if not values:
+        return []
+
+    lo = min(values)
+    hi = max(values)
+    if hi - lo <= 1e-9:
+        # Avoid division by zero. All values are identical, return neutral zeros.
+        return [0.0 for _ in values]
+
+    return [(value - lo) / (hi - lo) for value in values]
+
+
+def _distance_to_similarity(distance: float) -> float:
+    """Convert cosine distance into a bounded similarity score."""
+
+    return 1.0 / (1.0 + max(distance, 0.0))
 
 
 class HybridRetriever:
@@ -21,57 +40,161 @@ class HybridRetriever:
         self.top_k_dense = top_k_dense or int(os.getenv("TOP_K_DENSE", "24"))
         self.top_k_final = top_k_final or int(os.getenv("TOP_K_FINAL", "8"))
     
+    def _dense_query(
+        self,
+        query: str,
+        top_k_dense: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Execute the dense store query."""
+
+        limit = top_k_dense or self.top_k_dense
+        return self.store.query(query, n_results=limit)
+
+    def _score_rows(
+        self,
+        query: str,
+        top_k_dense: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Compute dense/BM25/hybrid scores for dense candidates."""
+
+        dense_results = self._dense_query(query, top_k_dense=top_k_dense)
+
+        documents = dense_results.get("documents", [[]])[0]
+        metadatas = dense_results.get("metadatas", [[]])[0]
+        distances = dense_results.get("distances", [[]])[0]
+        ids = dense_results.get("ids", [[]])[0] if dense_results.get("ids") else [None] * len(documents)
+
+        if not documents:
+            return []
+
+        tokenized_docs = [doc.lower().split() for doc in documents]
+        bm25 = BM25Okapi(tokenized_docs)
+
+        tokenized_query = query.lower().split()
+        bm25_scores = list(bm25.get_scores(tokenized_query))
+
+        dense_similarities = [_distance_to_similarity(dist) for dist in distances]
+        dense_norm = _minmax(dense_similarities)
+        bm25_norm = _minmax(bm25_scores)
+        hybrid_scores = [bm25_score - (distance * 0.5) for bm25_score, distance in zip(bm25_scores, distances)]
+        hybrid_norm = _minmax(hybrid_scores)
+
+        rows: List[Dict[str, Any]] = []
+        for idx, (
+            doc,
+            meta,
+            distance,
+            dense_similarity,
+            dense_similarity_norm,
+            bm25_score,
+            bm25_norm_val,
+            hybrid_score,
+            hybrid_norm_val,
+            doc_id,
+        ) in enumerate(
+            zip(
+                documents,
+                metadatas,
+                distances,
+                dense_similarities,
+                dense_norm,
+                bm25_scores,
+                bm25_norm,
+                hybrid_scores,
+                hybrid_norm,
+                ids,
+            ),
+            start=1,
+        ):
+            rows.append(
+                {
+                    "rank_dense": idx,
+                    "id": doc_id,
+                    "text": doc,
+                    "metadata": meta,
+                    "dense_distance": distance,
+                    "dense_similarity": dense_similarity,
+                    "dense_similarity_norm": dense_similarity_norm,
+                    "bm25_score": bm25_score,
+                    "bm25_score_norm": bm25_norm_val,
+                    "hybrid_score": hybrid_score,
+                    "hybrid_score_norm": hybrid_norm_val,
+                }
+            )
+
+        rows.sort(key=lambda row: row["hybrid_score"], reverse=True)
+
+        for rank, row in enumerate(rows, start=1):
+            row["rank"] = rank
+
+        return rows
+
     def retrieve(self, query: str) -> List[Dict[str, Any]]:
         """
         Retrieve relevant documents using hybrid approach:
         1. Dense retrieval (top_k_dense)
         2. BM25 re-ranking (top_k_final)
         """
-        # Step 1: Dense retrieval
-        dense_results = self.store.query(query, n_results=self.top_k_dense)
-        
-        # Extract documents
-        documents = dense_results.get("documents", [[]])[0]
-        metadatas = dense_results.get("metadatas", [[]])[0]
-        distances = dense_results.get("distances", [[]])[0]
-        
-        if not documents:
+        scored_rows = self._score_rows(query, top_k_dense=self.top_k_dense)
+
+        if not scored_rows:
             return []
-        
-        # Step 2: BM25 re-ranking
-        # Tokenize documents (simple whitespace split)
-        tokenized_docs = [doc.lower().split() for doc in documents]
-        
-        # Create BM25 index
-        bm25 = BM25Okapi(tokenized_docs)
-        
-        # Score documents
-        tokenized_query = query.lower().split()
-        bm25_scores = bm25.get_scores(tokenized_query)
-        
-        # Combine with dense scores (distances)
-        # Lower distance = more similar, so we invert it
-        combined_results = []
-        for i, (doc, meta, dist, bm25_score) in enumerate(
-            zip(documents, metadatas, distances, bm25_scores)
-        ):
-            # Normalize scores (simple approach)
-            combined_score = bm25_score - (dist * 0.5)  # Penalize by distance
-            
-            combined_results.append({
-                "text": doc,
-                "metadata": meta,
-                "score": combined_score,
-                "bm25_score": bm25_score,
-                "dense_distance": dist
-            })
-        
-        # Sort by combined score
-        combined_results.sort(key=lambda x: x["score"], reverse=True)
-        
-        # Return top k
-        return combined_results[:self.top_k_final]
-    
+
+        top_rows = scored_rows[: self.top_k_final]
+
+        return [
+            {
+                "text": row["text"],
+                "metadata": row["metadata"],
+                "score": row["hybrid_score"],
+                "bm25_score": row["bm25_score"],
+                "dense_distance": row["dense_distance"],
+            }
+            for row in top_rows
+        ]
+
+    def diagnostics(
+        self,
+        query: str,
+        top_k_dense: Optional[int] = None,
+        top_k_final: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Return dense + lexical scoring diagnostics for debugging endpoints."""
+
+        dense_limit = top_k_dense or self.top_k_dense
+        final_limit = top_k_final or self.top_k_final
+
+        rows = self._score_rows(query, top_k_dense=dense_limit)
+
+        response_rows = []
+        for row in rows[:final_limit]:
+            response_rows.append(
+                {
+                    "rank": row["rank"],
+                    "rank_dense": row["rank_dense"],
+                    "id": row.get("id"),
+                    "text": row["text"],
+                    "metadata": row["metadata"],
+                    "scores": {
+                        "hybrid": row["hybrid_score"],
+                        "hybrid_norm": row["hybrid_score_norm"],
+                        "bm25": row["bm25_score"],
+                        "bm25_norm": row["bm25_score_norm"],
+                        "dense_similarity": row["dense_similarity"],
+                        "dense_similarity_norm": row["dense_similarity_norm"],
+                        "dense_distance": row["dense_distance"],
+                    },
+                }
+            )
+
+        return {
+            "query": query,
+            "top_k_dense": dense_limit,
+            "top_k_final": final_limit,
+            "dense_candidates": len(rows),
+            "results": response_rows,
+        }
+
     def answer_question(self, question: str) -> Dict[str, Any]:
         """
         Answer a question using RAG

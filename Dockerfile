@@ -13,6 +13,9 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Ensure the project sources are importable without manual PYTHONPATH hacks
+ENV PYTHONPATH="/app"
+
 # Copy application code
 COPY . .
 
