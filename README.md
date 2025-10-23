@@ -6,6 +6,7 @@ A complete, open-source RAG (Retrieval-Augmented Generation) chatbot that scrape
 
 - **100% Local**: No OpenAI/HuggingFace API keys required - uses only Ollama
 - **Smart Web Crawler**: Automatically scrapes aut-edu.uz with sitemap support and rate limiting
+- **Telegram Integration**: Scrape messages from Telegram channels and embed them into the knowledge base
 - **Multi-Format Support**: Ingest PDF, DOCX, TXT, MD, CSV, XLSX, HTML files
 - **Hybrid Retrieval**: Dense vector search + BM25 re-ranking for better results
 - **Citation System**: Every answer includes clickable source citations
@@ -38,6 +39,7 @@ autchatbot/
 │   ├── chunk.py             # Text chunking
 │   ├── store.py             # ChromaDB interface
 │   ├── crawl_aut.py         # Web crawler
+│   ├── telegram_scraper.py  # Telegram channel scraper
 │   ├── ingest.py            # Document ingestion
 │   └── retriever.py         # Hybrid retrieval + QA
 ├── data/
@@ -197,6 +199,20 @@ Or edit `data/urls.txt` directly:
 echo "https://aut-edu.uz/admissions" >> data/urls.txt
 ```
 
+#### Method 4: Telegram Channel Scraping
+1. Set up Telegram API credentials (see [TELEGRAM_SETUP.md](TELEGRAM_SETUP.md))
+2. Go to `/manage`
+3. Enter `1` in the URL input field
+4. Click "Add URL"
+5. The system will immediately scrape messages and save the IDs of the last 3 embedded messages
+
+Or use the API:
+```bash
+curl -X POST "http://localhost:8000/add_url?url=1"
+```
+
+**Note**: This requires proper Telegram API configuration. See [TELEGRAM_SETUP.md](TELEGRAM_SETUP.md) for detailed setup instructions.
+
 ## 🔧 Configuration
 
 ### Environment Variables
@@ -213,6 +229,12 @@ echo "https://aut-edu.uz/admissions" >> data/urls.txt
 | `TOP_K_FINAL` | `8` | Final re-ranked results |
 | `CHUNK_SIZE` | `900` | Chunk size in tokens |
 | `CHUNK_OVERLAP` | `120` | Overlap between chunks |
+| `TELEGRAM_API_ID` | - | Telegram API ID (optional) |
+| `TELEGRAM_API_HASH` | - | Telegram API Hash (optional) |
+| `TELEGRAM_PHONE` | - | Phone number for Telegram (optional) |
+| `TELEGRAM_CHANNEL` | `@heianvx` | Channel username to scrape |
+| `TELEGRAM_SESSION` | `telegram_session` | Telegram session file name |
+| `TELEGRAM_STATE_FILE` | `./data/telegram_state.json` | File to store last embedded message IDs |
 
 ### Crawler Behavior
 

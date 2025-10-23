@@ -3,12 +3,24 @@ Hybrid Retriever with BM25 Re-ranking
 Dense retrieval (Chroma) → BM25 re-ranking
 """
 import os
+import logging
 from typing import List, Dict, Any
 from rank_bm25 import BM25Okapi
 
 from .store import get_store
 from .llm_ollama import get_llm
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),  # Log to console (Docker logs)
+        logging.FileHandler('/app/data/chatbot.log')  # Log to file in mounted volume
+    ],
+    force=True  # Override any existing logging config
+)
+logger = logging.getLogger(__name__)
 
 class HybridRetriever:
     def __init__(
@@ -26,7 +38,15 @@ class HybridRetriever:
         Retrieve relevant documents using hybrid approach:
         1. Dense retrieval (top_k_dense)
         2. BM25 re-ranking (top_k_final)
+        3. Priority boosting for specific files
         """
+        # Define priority files
+        priority_files = [
+            "autinfo.txt",
+            "SoDT_faculty_class_schedule_F2025.pdf"
+        ]
+        priority_boost = 3.0  # Boost factor for priority files
+        
         # Step 1: Dense retrieval
         dense_results = self.store.query(query, n_results=self.top_k_dense)
         
@@ -58,12 +78,19 @@ class HybridRetriever:
             # Normalize scores (simple approach)
             combined_score = bm25_score - (dist * 0.5)  # Penalize by distance
             
+            # Apply priority boost
+            source = meta.get("source", "")
+            is_priority = any(pf in source for pf in priority_files)
+            if is_priority:
+                combined_score *= priority_boost
+            
             combined_results.append({
                 "text": doc,
                 "metadata": meta,
                 "score": combined_score,
                 "bm25_score": bm25_score,
-                "dense_distance": dist
+                "dense_distance": dist,
+                "is_priority": is_priority
             })
         
         # Sort by combined score
@@ -113,7 +140,7 @@ class HybridRetriever:
         context = "\n\n".join(context_parts)
         
         # Build prompt
-        system_prompt = """You are a helpful assistant for AUT (AKFA University of Technology) students and staff. 
+        system_prompt = """You are a helpful assistant for AUT (American University of Technology) students and staff. 
 Your role is to answer questions about timetables, clubs, fees, courses, and other university information.
 
 IMPORTANT RULES:
@@ -121,9 +148,8 @@ IMPORTANT RULES:
 2. If the context doesn't contain enough information, say "I don't have enough information about this" and suggest where to check (e.g., "Please check the official AUT website or contact the administration")
 3. Include citation numbers [1], [2], etc. when referencing information from the context
 4. Be concise but complete
-5. Support multilingual queries (English, Russian, Uzbek) but answer in the language of the question
-6. If asked about timetables, fees, or schedules, provide specific details if available
-7. Never make up information"""
+5. If asked about timetables, fees, or schedules, provide specific details if available
+6. Never make up information"""
 
         user_prompt = f"""Context from AUT documentation:
 
@@ -132,6 +158,27 @@ IMPORTANT RULES:
 Question: {question}
 
 Answer (include [citation numbers] when referencing information):"""
+
+        # Log the complete prompt
+        logger.info("=" * 80)
+        logger.info("COMPLETE PROMPT SENT TO LLM")
+        logger.info("=" * 80)
+        logger.info("\n[SYSTEM PROMPT]")
+        logger.info(system_prompt)
+        logger.info("\n" + "=" * 80)
+        logger.info("[USER PROMPT]")
+        logger.info(user_prompt)
+        logger.info("=" * 80)
+        logger.info(f"\nRetrieved {len(chunks)} chunks:")
+        for i, chunk in enumerate(chunks):
+            logger.info(f"\nChunk {i+1}:")
+            logger.info(f"  Source: {chunk['metadata'].get('source', 'unknown')}")
+            logger.info(f"  Score: {chunk['score']:.4f}")
+            logger.info(f"  BM25 Score: {chunk['bm25_score']:.4f}")
+            logger.info(f"  Dense Distance: {chunk['dense_distance']:.4f}")
+            logger.info(f"  Is Priority: {chunk.get('is_priority', False)}")
+            logger.info(f"  Text Preview: {chunk['text'][:200]}...")
+        logger.info("=" * 80 + "\n")
 
         # Generate answer
         answer = self.llm.generate(

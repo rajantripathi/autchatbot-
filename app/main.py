@@ -4,6 +4,7 @@ Endpoints: /health, /ask, /ingest, /list_docs, /delete_doc, /upload
 """
 import os
 import shutil
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -17,6 +18,19 @@ from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),  # Log to console (Docker logs)
+        logging.FileHandler('/app/data/chatbot.log')  # Log to file in mounted volume
+    ],
+    force=True  # Override any existing logging config
+)
+logger = logging.getLogger(__name__)
+logger.info("AUT Chatbot starting up...")
 
 # Import RAG modules
 import sys
@@ -106,11 +120,8 @@ async def ingest_documents():
     try:
         ingester = get_ingester()
         
-        # Ingest files from inbox
+        # Ingest files from inbox only (no web crawling)
         file_results = ingester.ingest_inbox()
-        
-        # Ingest URLs (includes crawling)
-        url_results = ingester.ingest_urls_file()
         
         # Update last ingest time
         last_ingest_time = datetime.now().isoformat()
@@ -124,9 +135,9 @@ async def ingest_documents():
             files_success=file_results["success"],
             files_skipped=file_results["skipped"],
             files_error=file_results["error"],
-            urls_success=url_results["success"],
-            urls_skipped=url_results["skipped"],
-            urls_error=url_results["error"],
+            urls_success=0,
+            urls_skipped=0,
+            urls_error=0,
             total_chunks=total_chunks,
             timestamp=last_ingest_time
         )
@@ -199,8 +210,64 @@ async def upload_file(file: UploadFile = File(...)):
 
 @app.post("/add_url")
 async def add_url(url: str):
-    """Add a URL to urls.txt"""
+    """Add a URL to urls.txt or trigger Telegram channel scraping if URL is '1'"""
     try:
+        # Special case: if URL is "1", trigger Telegram channel scraping
+        if url.strip() == "1":
+            try:
+                logger.info("Triggering Telegram channel scraping...")
+                ingester = get_ingester()
+                results = ingester.ingest_telegram_channel(limit=100)
+                
+                message = (
+                    f"Telegram channel scraped! "
+                    f"{results['success']} messages embedded, "
+                    f"{results['skipped']} skipped, "
+                    f"{results['error']} errors. "
+                )
+                
+                if results['latest_embedded_ids']:
+                    message += f"Latest embedded IDs: {results['latest_embedded_ids']}"
+                
+                # Include error details if there are errors
+                if results['error'] > 0:
+                    error_messages = [
+                        m.get('reason', 'Unknown error') 
+                        for m in results.get('messages', []) 
+                        if m.get('status') == 'error'
+                    ]
+                    if error_messages:
+                        message += f" Errors: {', '.join(error_messages[:3])}"  # Show first 3 errors
+                        logger.error(f"Telegram scraping encountered errors: {error_messages}")
+                
+                return {
+                    "status": "success",
+                    "url": url,
+                    "message": message,
+                    "telegram_results": results
+                }
+            except RuntimeError as e:
+                # RuntimeError is used for authentication issues
+                error_msg = str(e)
+                logger.error(f"Telegram authentication error: {error_msg}")
+                return {
+                    "status": "error",
+                    "url": url,
+                    "message": f"⚠️ {error_msg}",
+                    "telegram_results": {
+                        "error": error_msg,
+                        "help": "Run 'python authenticate_telegram.py' on the host machine to authenticate."
+                    }
+                }
+            except Exception as e:
+                logger.error(f"Telegram scraping error: {e}", exc_info=True)
+                return {
+                    "status": "error",
+                    "url": url,
+                    "message": f"Telegram scraping failed: {str(e)}"
+                }
+        
+        # Normal URL handling
         urls_file = os.getenv("URLS_FILE", "./data/urls.txt")
         
         # Read existing URLs

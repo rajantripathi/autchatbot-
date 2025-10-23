@@ -5,6 +5,7 @@ Supports PDF, DOCX, TXT, MD, CSV, XLSX, HTML, URLs
 import os
 import json
 import hashlib
+import logging
 from pathlib import Path
 from typing import List, Dict, Any
 from datetime import datetime
@@ -18,6 +19,10 @@ from bs4 import BeautifulSoup
 from .chunk import chunk_text
 from .store import get_store
 from .crawl_aut import crawl_site
+from .telegram_scraper import get_scraper
+
+# Set up logger
+logger = logging.getLogger(__name__)
 
 
 class DocumentIngester:
@@ -122,10 +127,15 @@ class DocumentIngester:
     
     def ingest_url(self, url: str, text: str, metadata: Dict[str, Any]) -> Dict[str, Any]:
         """Ingest a URL with its content"""
+        # Check if URL already ingested (by source)
+        for doc_id, doc_data in self.index["documents"].items():
+            if doc_data.get("source") == url:
+                return {"status": "skipped", "reason": "duplicate", "url": url}
+        
         # Compute hash
         content_hash = self._compute_hash(text)
         
-        # Check if already ingested
+        # Double-check by content hash
         if content_hash in self.index["documents"]:
             return {"status": "skipped", "reason": "duplicate"}
         
@@ -218,6 +228,23 @@ class DocumentIngester:
         
         # Crawl each URL
         for url in urls:
+            # Check if URL already ingested (before crawling)
+            already_ingested = False
+            for doc_id, doc_data in self.index["documents"].items():
+                if doc_data.get("source", "").startswith(url):
+                    already_ingested = True
+                    break
+            
+            if already_ingested:
+                print(f"Skipping {url} (already ingested)")
+                results["skipped"] += 1
+                results["urls"].append({
+                    "status": "skipped",
+                    "url": url,
+                    "reason": "already ingested"
+                })
+                continue
+            
             print(f"Crawling {url}...")
             try:
                 pages = crawl_site(start_url=url)
@@ -357,6 +384,172 @@ class DocumentIngester:
         }
         
         return text, metadata
+    
+    def ingest_telegram_channel(self, limit: int = 100) -> Dict[str, Any]:
+        """
+        Ingest messages from Telegram channel
+        
+        Args:
+            limit: Maximum number of messages to fetch
+            
+        Returns:
+            Dictionary with results including IDs of latest 3 embedded messages
+        """
+        results = {
+            "success": 0,
+            "skipped": 0,
+            "error": 0,
+            "messages": [],
+            "latest_embedded_ids": []
+        }
+        
+        try:
+            logger.info("Initializing Telegram scraper...")
+            scraper = get_scraper()
+            
+            # Fetch messages
+            logger.info(f"Fetching up to {limit} messages from Telegram channel...")
+            messages = scraper.fetch_messages_sync(limit=limit)
+            
+            if not messages:
+                logger.warning("No messages found in Telegram channel")
+                return results
+            
+            logger.info(f"Found {len(messages)} messages, processing...")
+            
+            # Process each message
+            for msg in messages:
+                try:
+                    # Create unique source identifier
+                    source = f"telegram://channel/heianvx/message/{msg['id']}"
+                    
+                    # Check if already ingested
+                    already_exists = False
+                    for doc_id, doc_data in self.index["documents"].items():
+                        if doc_data.get("source") == source:
+                            already_exists = True
+                            break
+                    
+                    if already_exists:
+                        results["skipped"] += 1
+                        results["messages"].append({
+                            "status": "skipped",
+                            "id": msg["id"],
+                            "reason": "already ingested"
+                        })
+                        continue
+                    
+                    # Prepare text and metadata
+                    text = msg["text"]
+                    metadata = {
+                        "source": source,
+                        "type": "telegram",
+                        "message_id": msg["id"],
+                        "date": msg.get("date"),
+                        "views": msg.get("views", 0),
+                        "forwards": msg.get("forwards", 0),
+                        "title": f"Telegram Message {msg['id']}",
+                        "created_at": datetime.now().isoformat()
+                    }
+                    
+                    # Skip if text is too short
+                    if len(text) < 50:
+                        results["skipped"] += 1
+                        results["messages"].append({
+                            "status": "skipped",
+                            "id": msg["id"],
+                            "reason": "text too short"
+                        })
+                        continue
+                    
+                    # Compute hash
+                    content_hash = self._compute_hash(text)
+                    
+                    # Check if content already exists
+                    if content_hash in self.index["documents"]:
+                        results["skipped"] += 1
+                        results["messages"].append({
+                            "status": "skipped",
+                            "id": msg["id"],
+                            "reason": "duplicate content"
+                        })
+                        continue
+                    
+                    # Chunk text
+                    chunks = chunk_text(text, metadata=metadata)
+                    
+                    # Generate IDs and store
+                    chunk_ids = []
+                    chunk_texts = []
+                    chunk_metas = []
+                    
+                    for i, chunk in enumerate(chunks):
+                        chunk_id = f"{content_hash}_{i}"
+                        chunk_ids.append(chunk_id)
+                        chunk_texts.append(chunk["text"])
+                        chunk_metas.append(chunk["metadata"])
+                    
+                    # Add to store
+                    self.store.add_documents(chunk_texts, chunk_metas, chunk_ids)
+                    
+                    # Update index
+                    self.index["documents"][content_hash] = {
+                        "source": source,
+                        "type": "telegram",
+                        "name": f"Telegram Message {msg['id']}",
+                        "message_id": msg["id"],
+                        "n_chunks": len(chunks),
+                        "created_at": metadata["created_at"]
+                    }
+                    
+                    results["success"] += 1
+                    results["messages"].append({
+                        "status": "success",
+                        "id": msg["id"],
+                        "chunks": len(chunks)
+                    })
+                    
+                except Exception as e:
+                    logger.error(f"Error processing message {msg.get('id')}: {e}", exc_info=True)
+                    results["error"] += 1
+                    results["messages"].append({
+                        "status": "error",
+                        "id": msg.get("id"),
+                        "reason": str(e)
+                    })
+            
+            # Save index
+            self._save_index()
+            
+            # Save the IDs of the 3 latest successfully embedded messages
+            successfully_embedded = [
+                m for m in results["messages"] 
+                if m["status"] == "success"
+            ]
+            
+            if successfully_embedded:
+                # Sort by ID descending (newest first) and take top 3
+                successfully_embedded.sort(key=lambda x: x["id"], reverse=True)
+                latest_ids = [m["id"] for m in successfully_embedded[:3]]
+                results["latest_embedded_ids"] = latest_ids
+                
+                # Save to state file
+                scraper.process_and_save_latest(messages, n_latest=3)
+                logger.info(f"Saved latest embedded message IDs: {latest_ids}")
+            
+            logger.info(f"Telegram ingestion complete: {results['success']} success, "
+                       f"{results['skipped']} skipped, {results['error']} error")
+            
+            return results
+            
+        except Exception as e:
+            logger.error(f"Error in Telegram ingestion: {e}", exc_info=True)
+            results["error"] += 1
+            results["messages"].append({
+                "status": "error",
+                "reason": str(e)
+            })
+            return results
 
 
 def get_ingester() -> DocumentIngester:
