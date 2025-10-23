@@ -1,31 +1,29 @@
-"""
-FastAPI Backend for AUT Chatbot
-Endpoints: /health, /ask, /ingest, /list_docs, /delete_doc, /upload
-"""
+"""FastAPI Backend for AUT Chatbot."""
+import asyncio
+import logging
 import os
 import shutil
 from datetime import datetime
-from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, FileResponse
+import requests
+from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
+from pydantic import BaseModel
 
 # Load environment variables
 load_dotenv()
 
-# Import RAG modules
-import sys
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from rag.retriever import get_retriever
 from rag.ingest import get_ingester
+from rag.retriever import get_retriever
 from rag.store import get_store
 
+
+# Initialize logger
+logger = logging.getLogger(__name__)
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -68,6 +66,90 @@ class IngestResponse(BaseModel):
     urls_error: int
     total_chunks: int
     timestamp: str
+
+
+class DebugRetrievalScore(BaseModel):
+    hybrid: float
+    hybrid_norm: float
+    bm25: float
+    bm25_norm: float
+    dense_similarity: float
+    dense_similarity_norm: float
+    dense_distance: float
+
+
+class DebugRetrievalResult(BaseModel):
+    rank: int
+    rank_dense: int
+    id: Optional[str]
+    text: str
+    metadata: Dict[str, Any]
+    scores: DebugRetrievalScore
+
+
+class DebugRetrievalRequest(BaseModel):
+    query: str
+    top_k_dense: Optional[int] = None
+    top_k_final: Optional[int] = None
+
+
+class DebugRetrievalResponse(BaseModel):
+    query: str
+    top_k_dense: int
+    top_k_final: int
+    dense_candidates: int
+    results: List[DebugRetrievalResult]
+
+
+def require_debug_token(x_debug_token: str = Header(..., alias="X-Debug-Token")) -> None:
+    expected = os.getenv("DEBUG_RETRIEVAL_TOKEN")
+    if not expected:
+        raise HTTPException(status_code=503, detail="DEBUG_RETRIEVAL_TOKEN is not configured")
+    if x_debug_token != expected:
+        raise HTTPException(status_code=401, detail="Invalid debug token")
+
+
+async def _wait_for_weaviate() -> None:
+    """Wait for the configured Weaviate instance to report ready."""
+
+    base_url = os.getenv("WEAVIATE_URL")
+    if not base_url:
+        logger.info("WEAVIATE_URL not set; skipping Weaviate readiness check")
+        return
+
+    ready_path = os.getenv("WEAVIATE_READY_PATH", "/v1/.well-known/ready")
+    retries = int(os.getenv("WEAVIATE_READY_RETRIES", "12"))
+    interval = float(os.getenv("WEAVIATE_READY_INTERVAL", "2.0"))
+    timeout = float(os.getenv("WEAVIATE_READY_TIMEOUT", "5.0"))
+
+    ready_url = f"{base_url.rstrip('/')}{ready_path}"
+    last_error: Optional[str] = None
+
+    for attempt in range(1, retries + 1):
+        try:
+            response = requests.get(ready_url, timeout=timeout)
+            if response.status_code == 200:
+                logger.info("Weaviate ready after %s attempt(s)", attempt)
+                return
+            last_error = f"status={response.status_code} body={response.text}".strip()
+        except requests.RequestException as exc:
+            last_error = str(exc)
+
+        logger.warning(
+            "Weaviate not ready (attempt %s/%s): %s",
+            attempt,
+            retries,
+            last_error,
+        )
+        await asyncio.sleep(interval)
+
+    logger.error("Weaviate failed to become ready after %s attempts: %s", retries, last_error)
+    raise RuntimeError(f"Weaviate not ready: {last_error}")
+
+
+@app.on_event("startup")
+async def ensure_dependencies_ready() -> None:
+    await _wait_for_weaviate()
 
 
 # Endpoints
@@ -152,6 +234,25 @@ async def list_documents():
             "last_ingest": last_ingest_time
         }
     
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/debug/retrieval", response_model=DebugRetrievalResponse)
+async def debug_retrieval_endpoint(
+    payload: DebugRetrievalRequest,
+    _: None = Depends(require_debug_token),
+):
+    try:
+        retriever = get_retriever()
+        diagnostics = retriever.diagnostics(
+            query=payload.query,
+            top_k_dense=payload.top_k_dense,
+            top_k_final=payload.top_k_final,
+        )
+        return diagnostics
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

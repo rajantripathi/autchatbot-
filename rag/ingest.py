@@ -59,33 +59,51 @@ class DocumentIngester:
         ext = path.suffix.lower()
         
         try:
-            if ext == '.pdf':
-                text, metadata = self._load_pdf(file_path)
-            elif ext == '.docx':
-                text, metadata = self._load_docx(file_path)
-            elif ext in ['.txt', '.md']:
-                text, metadata = self._load_text(file_path)
-            elif ext in ['.csv', '.xlsx']:
-                text, metadata = self._load_table(file_path)
-            elif ext in ['.html', '.htm']:
-                text, metadata = self._load_html(file_path)
-            else:
-                return {"status": "error", "reason": f"Unsupported file type: {ext}"}
-            
-            if not text or len(text) < 50:
-                return {"status": "error", "reason": "No content extracted"}
-            
-            # Add file metadata
-            metadata.update({
+            document_metadata = {
                 "source": str(path.absolute()),
                 "type": ext[1:],  # Remove dot
                 "name": path.name,
                 "created_at": datetime.now().isoformat()
-            })
-            
-            # Chunk text
-            chunks = chunk_text(text, metadata=metadata)
-            
+            }
+
+            if ext == '.pdf':
+                text, loader_metadata = self._load_pdf(file_path)
+            elif ext == '.docx':
+                text, loader_metadata = self._load_docx(file_path)
+            elif ext in ['.txt', '.md']:
+                text, loader_metadata = self._load_text(file_path)
+            elif ext in ['.csv', '.xlsx']:
+                loader_chunks, loader_metadata = self._load_table(file_path)
+                document_metadata.update(loader_metadata)
+                if not loader_chunks:
+                    return {"status": "error", "reason": "No table rows extracted"}
+
+                chunks = []
+                for row_chunk in loader_chunks:
+                    row_meta = document_metadata.copy()
+                    row_meta.update(row_chunk.get("metadata", {}))
+                    chunks.append({
+                        "text": row_chunk["text"],
+                        "metadata": row_meta
+                    })
+                text = None
+            elif ext in ['.html', '.htm']:
+                text, loader_metadata = self._load_html(file_path)
+            else:
+                return {"status": "error", "reason": f"Unsupported file type: {ext}"}
+
+            if ext not in ['.csv', '.xlsx']:
+                if not text or len(text) < 50:
+                    return {"status": "error", "reason": "No content extracted"}
+
+                # Add file metadata
+                document_metadata.update(loader_metadata)
+
+                # Chunk text
+                chunks = chunk_text(text, metadata=document_metadata)
+            else:
+                loader_metadata = document_metadata
+
             # Generate IDs and store
             chunk_ids = []
             chunk_texts = []
@@ -106,7 +124,7 @@ class DocumentIngester:
                 "type": ext[1:],
                 "name": path.name,
                 "n_chunks": len(chunks),
-                "created_at": metadata["created_at"]
+                "created_at": document_metadata["created_at"]
             }
             self._save_index()
             
@@ -320,24 +338,73 @@ class DocumentIngester:
         return text, metadata
     
     def _load_table(self, file_path: str) -> tuple:
-        """Load CSV/XLSX file"""
+        """Load CSV/XLSX file and build row-aware chunks"""
         ext = Path(file_path).suffix.lower()
-        
+
         if ext == '.csv':
             df = pd.read_csv(file_path)
         else:
             df = pd.read_excel(file_path)
-        
-        # Convert to text representation
-        text = df.to_string()
-        
+
+        df = df.reset_index(drop=True)
+
+        columns = list(df.columns)
+        table_title = Path(file_path).stem
+        primary_key_column = next(
+            (col for col in columns if col.lower() in {"id", "uid", "identifier"}),
+            None
+        )
+
+        row_chunks = []
+
+        for row_position, row in df.iterrows():
+            row_values = {}
+            cell_descriptions = []
+
+            for column in columns:
+                value = row[column]
+                if pd.isna(value):
+                    continue
+
+                value_str = str(value).strip()
+                if not value_str:
+                    continue
+
+                row_values[column] = value_str
+                cell_descriptions.append(f"{column}: {value_str}")
+
+            row_number = row_position + 1
+
+            if cell_descriptions:
+                description = "; ".join(cell_descriptions)
+                text = f"{table_title} row {row_number}. {description}."
+            else:
+                text = f"{table_title} row {row_number} has no recorded values."
+
+            row_metadata = {
+                "row_number": row_number,
+                "row_index": row_position,
+                "row_values": row_values,
+                "row_has_values": bool(cell_descriptions)
+            }
+
+            if primary_key_column and primary_key_column in row_values:
+                row_metadata["row_id"] = row_values[primary_key_column]
+
+            row_chunks.append({
+                "text": text,
+                "metadata": row_metadata
+            })
+
         metadata = {
-            "title": Path(file_path).stem,
+            "title": table_title,
             "rows": len(df),
-            "columns": len(df.columns)
+            "columns": len(columns),
+            "table_columns": columns,
+            "table_primary_key": primary_key_column
         }
-        
-        return text, metadata
+
+        return row_chunks, metadata
     
     def _load_html(self, file_path: str) -> tuple:
         """Load HTML file"""

@@ -173,6 +173,66 @@ curl -X POST "http://localhost:8000/add_url?url=https://aut-edu.uz/fees"
 curl -X DELETE "http://localhost:8000/delete_doc?id=abc123..."
 ```
 
+### Retrieval Debugging
+
+Use the retrieval probe to inspect how dense and lexical signals contribute to the final hybrid ranking.
+
+```bash
+python scripts/debug_retrieval.py "When do classes start?"
+```
+
+Example output:
+
+```
+Query: When do classes start?
+Dense top-k=24 • Final top-k=8
+
+#1 hybrid=0.833 (bm25=1.000, dense=0.912, dist=0.143)
+   id: timetable-row-002
+   metadata: {"source": "https://aut-edu.uz/schedule", "type": "html", "title": "Spring timetable", "row_index": 2}
+   text: Classes for the spring term begin on 2 September 2024 with introductory sessions for first-year cohorts …
+
+#2 hybrid=0.511 (bm25=0.642, dense=0.577, dist=0.388)
+   id: announcement-014
+   metadata: {"source": "https://aut-edu.uz/news/opening-day", "type": "html", "title": "Opening day update"}
+   text: Orientation week starts on 28 August and runs through 1 September, culminating in the first day of instruction …
+
+Tip: pass --json for machine-readable output.
+```
+
+You can also inspect retrieval directly from the API (token protected) using `/debug/retrieval`:
+
+```bash
+curl -X POST http://localhost:8000/debug/retrieval \
+  -H "Content-Type: application/json" \
+  -H "X-Debug-Token: $DEBUG_RETRIEVAL_TOKEN" \
+  -d '{"query": "When do classes start?", "top_k_final": 3}'
+```
+
+Example JSON snippet (showing normalized hybrid/BM25/dense scores):
+
+```json
+{
+  "query": "When do classes start?",
+  "top_k_dense": 24,
+  "top_k_final": 3,
+  "dense_candidates": 24,
+  "results": [
+    {
+      "rank": 1,
+      "rank_dense": 1,
+      "scores": {
+        "hybrid_norm": 0.833,
+        "bm25_norm": 1.0,
+        "dense_similarity_norm": 0.912,
+        "dense_distance": 0.143
+      },
+      "metadata": {"source": "https://aut-edu.uz/schedule"}
+    }
+  ]
+}
+```
+
 ### Adding Documents
 
 #### Method 1: Upload Files
@@ -211,6 +271,7 @@ echo "https://aut-edu.uz/admissions" >> data/urls.txt
 | `CRAWL_DELAY_SEC` | `0.3` | Delay between requests |
 | `TOP_K_DENSE` | `24` | Dense retrieval results |
 | `TOP_K_FINAL` | `8` | Final re-ranked results |
+| `DEBUG_RETRIEVAL_TOKEN` | _(required)_ | Shared secret for /debug/retrieval endpoint |
 | `CHUNK_SIZE` | `900` | Chunk size in tokens |
 | `CHUNK_OVERLAP` | `120` | Overlap between chunks |
 
