@@ -439,5 +439,5 @@ For technical issues with this chatbot:
 
 ---
 
-**Built with ❤️ for AKFA University of Technology students and staff**
+**Built with ❤️ for American University of Technology(AUT) students and staff**
 
