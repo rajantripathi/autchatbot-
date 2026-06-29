@@ -1,5 +1,18 @@
 # AUT Chatbot - RAG-Powered FAQ System
 
+<!-- badges-start -->
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Python](https://img.shields.io/badge/python-3.11-blue.svg)
+![Last Commit](https://img.shields.io/github/last-commit/rajantripathi/autchatbot-)
+![Stars](https://img.shields.io/github/stars/rajantripathi/autchatbot-?style=social)
+![Issues](https://img.shields.io/github/issues/rajantripathi/autchatbot-)
+![Code Style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)
+![rag](https://img.shields.io/badge/rag-informational.svg)
+![ollama](https://img.shields.io/badge/ollama-informational.svg)
+![chatbot](https://img.shields.io/badge/chatbot-informational.svg)
+<!-- badges-end -->
+
+
 A complete, open-source RAG (Retrieval-Augmented Generation) chatbot that scrapes **https://aut-edu.uz** and answers FAQs about timetables, clubs, fees, and courses using **100% local AI** with Ollama.
 
 ## 🌟 Features
